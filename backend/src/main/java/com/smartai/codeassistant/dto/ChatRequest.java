@@ -1,17 +1,23 @@
 package com.smartai.codeassistant.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 public class ChatRequest {
 
     @NotBlank(message = "Message must not be blank")
+    @Size(max = 12000, message = "Message must not exceed 12000 characters")
     private String message;
 
     private List<Map<String, String>> history;
+    @Size(max = 32, message = "Language must not exceed 32 characters")
     private String language;
+    @Size(max = 50000, message = "Code context must not exceed 50000 characters")
     private String contextCode;
+    private UUID conversationId;
 
     public ChatRequest() {}
 
@@ -49,5 +55,13 @@ public class ChatRequest {
 
     public void setContextCode(String contextCode) {
         this.contextCode = contextCode;
+    }
+
+    public UUID getConversationId() {
+        return conversationId;
+    }
+
+    public void setConversationId(UUID conversationId) {
+        this.conversationId = conversationId;
     }
 }

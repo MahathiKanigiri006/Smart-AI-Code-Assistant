@@ -19,38 +19,38 @@ import {
   Zap,
   Terminal
 } from 'lucide-react';
-import { getHistory } from '../services/historyStorage';
-import { checkBackendHealth } from '../services/api';
+import { checkBackendHealth, getDashboard } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 
 export default function DashboardPage() {
-  const [history, setHistory] = useState([]);
+  const { user } = useAuth();
+  const [dashboard, setDashboard] = useState({
+    totalAiRequests: 0,
+    totalAnalyses: 0,
+    bugsReviewed: 0,
+    testsGenerated: 0,
+    explanationsRun: 0,
+    conversations: 0,
+    savedCodeItems: 0,
+    recentHistory: []
+  });
   const [health, setHealth] = useState({ online: false, mode: 'Checking...', aiConfigured: false });
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    setHistory(getHistory());
-
-    const fetchHealth = async () => {
-      const res = await checkBackendHealth();
-      setHealth(res);
-    };
-    fetchHealth();
-
-    const handleHistoryUpdate = () => {
-      setHistory(getHistory());
-    };
-
-    window.addEventListener('history-updated', handleHistoryUpdate);
-    return () => window.removeEventListener('history-updated', handleHistoryUpdate);
+    Promise.all([getDashboard(), checkBackendHealth()])
+      .then(([data, status]) => {
+        setDashboard(data);
+        setHealth(status);
+      })
+      .catch((requestError) => setError(requestError.message || 'Unable to load your dashboard.'));
   }, []);
 
-  // Compute metrics from real persistent history
-  const totalAnalyses = history.length;
-  const bugsReviewed = history.filter(h => h.type === 'debug').length;
-  const testsGenerated = history.filter(h => h.type === 'tests').length;
-  const explanationsRun = history.filter(h => h.type === 'explain').length;
+  const { totalAiRequests, totalAnalyses, bugsReviewed, testsGenerated, explanationsRun, conversations, savedCodeItems, recentHistory, recentConversations = [] } = dashboard;
 
   return (
     <div className="space-y-8">
+      {error && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-950/20 p-3 text-xs text-rose-200">{error}</p>}
       
       {/* Welcome Banner */}
       <div className="rounded-2xl border border-indigo-500/20 bg-gradient-to-r from-indigo-950/40 via-purple-950/30 to-slate-900/60 p-6 sm:p-8 backdrop-blur-md">
@@ -61,7 +61,7 @@ export default function DashboardPage() {
               <span>Developer Command Center</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Welcome to Smart AI Code Assistant
+              Welcome back, {user.displayName}
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
               Your intelligent companion for static code understanding, bug elimination, test generation, and algorithmic refinement.
@@ -82,18 +82,18 @@ export default function DashboardPage() {
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Metric 1 */}
         <div className="rounded-xl border border-slate-800 bg-[#0d1322] p-5">
           <div className="flex items-center justify-between text-slate-400 mb-3">
-            <span className="text-xs font-medium">Total Analyses Run</span>
+            <span className="text-xs font-medium">Completed AI Requests</span>
             <Activity className="h-4 w-4 text-indigo-400" />
           </div>
           <div className="text-2xl font-bold text-white font-mono">
-            {totalAnalyses}
+            {totalAiRequests}
           </div>
           <div className="mt-2 text-[11px] text-slate-400 flex items-center justify-between">
-            <span>Actual local session data</span>
+            <span>From your account records</span>
             <span className="text-indigo-400">Live</span>
           </div>
         </div>
@@ -113,6 +113,24 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        <div className="rounded-xl border border-slate-800 bg-[#0d1322] p-5">
+          <div className="mb-3 flex items-center justify-between text-slate-400">
+            <span className="text-xs font-medium">Conversations</span>
+            <MessageSquareCode className="h-4 w-4 text-cyan-400" />
+          </div>
+          <div className="font-mono text-2xl font-bold text-white">{conversations}</div>
+          <div className="mt-2 text-[11px] text-slate-400">Private chat threads</div>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-[#0d1322] p-5">
+          <div className="mb-3 flex items-center justify-between text-slate-400">
+            <span className="text-xs font-medium">Saved Code</span>
+            <Code2 className="h-4 w-4 text-purple-400" />
+          </div>
+          <div className="font-mono text-2xl font-bold text-white">{savedCodeItems}</div>
+          <div className="mt-2 text-[11px] text-slate-400">Snippets in your account</div>
+        </div>
+
         {/* Metric 3 */}
         <div className="rounded-xl border border-slate-800 bg-[#0d1322] p-5">
           <div className="flex items-center justify-between text-slate-400 mb-3">
@@ -128,6 +146,15 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        <div className="rounded-xl border border-slate-800 bg-[#0d1322] p-5">
+          <div className="flex items-center justify-between text-slate-400 mb-3">
+            <span className="text-xs font-medium">Explanations Run</span>
+            <BookOpen className="h-4 w-4 text-blue-400" />
+          </div>
+          <div className="text-2xl font-bold text-white font-mono">{explanationsRun}</div>
+          <div className="mt-2 text-[11px] text-slate-400">Saved to your analysis history</div>
+        </div>
+
         {/* Metric 4 */}
         <div className="rounded-xl border border-slate-800 bg-[#0d1322] p-5">
           <div className="flex items-center justify-between text-slate-400 mb-3">
@@ -135,14 +162,14 @@ export default function DashboardPage() {
             <ShieldCheck className="h-4 w-4 text-amber-400" />
           </div>
           <div className="text-sm font-bold text-white">
-            {health.online 
-              ? (health.aiConfigured ? health.aiModel : 'Demo Mode Active') 
-              : 'Client Demo Engine'}
+            {health.online
+              ? (health.aiConfigured ? health.aiModel : health.mode)
+              : 'Backend unavailable'}
           </div>
           <div className="mt-2 text-[11px] text-slate-400 flex items-center justify-between">
             <span>{health.online ? 'Backend: Connected' : 'Offline Mode'}</span>
-            <span className={health.online ? (health.aiConfigured ? 'text-emerald-400' : 'text-amber-400') : 'text-slate-400'}>
-              {health.online ? 'Spring Boot' : 'Fallback'}
+            <span className={health.online ? (health.aiConfigured ? 'text-emerald-400' : 'text-amber-400') : 'text-rose-400'}>
+              {health.online ? 'Spring Boot' : 'Unavailable'}
             </span>
           </div>
         </div>
@@ -255,6 +282,69 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      <div className="rounded-xl border border-slate-800 bg-[#0d1322] p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+            <MessageSquareCode className="h-4 w-4 text-cyan-400" />
+            Recent Conversations
+          </h3>
+          <Link to="/chat" className="text-xs font-medium text-indigo-400 hover:text-indigo-300">
+            Open chat history →
+          </Link>
+        </div>
+        {recentConversations.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-slate-800 py-6 text-center text-xs text-slate-400">
+            Your saved conversations will appear here.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-800/70">
+            {recentConversations.map((conversation) => (
+              <li key={conversation.id} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium text-slate-200">{conversation.title}</p>
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    {new Date(conversation.updatedAt).toLocaleString()}
+                  </p>
+                </div>
+                <Link
+                  to="/chat"
+                  state={{ conversationId: conversation.id }}
+                  className="shrink-0 rounded-lg border border-slate-700 px-3 py-1.5 text-[11px] text-slate-300 hover:border-indigo-500/50 hover:text-white"
+                >
+                  Open
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-800 bg-[#0d1322] p-5">
+        <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
+          <Activity className="h-4 w-4 text-indigo-400" />
+          Recent AI Activity
+        </h3>
+        {(dashboard.recentAiRequests || []).length === 0 ? (
+          <p className="rounded-lg border border-dashed border-slate-800 py-6 text-center text-xs text-slate-400">
+            Your completed AI requests will appear here.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-800/70">
+            {dashboard.recentAiRequests.map((request) => (
+              <li key={request.id} className="flex items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="text-xs font-medium capitalize text-slate-200">{request.requestType}</p>
+                  <p className="mt-1 text-[10px] text-slate-500">{request.modelUsed}</p>
+                </div>
+                <time className="shrink-0 text-[10px] text-slate-500" dateTime={request.createdAt}>
+                  {new Date(request.createdAt).toLocaleString()}
+                </time>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       {/* Recent Activity Table */}
       <div className="rounded-xl border border-slate-800 bg-[#0d1322] p-5">
         <div className="flex items-center justify-between mb-4">
@@ -270,10 +360,10 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        {history.length === 0 ? (
+        {recentHistory.length === 0 ? (
           <div className="text-center py-8 border border-dashed border-slate-800 rounded-lg">
             <Clock className="h-8 w-8 text-slate-600 mx-auto mb-2" />
-            <p className="text-xs text-slate-400">No analyses performed yet in this browser session.</p>
+            <p className="text-xs text-slate-400">No analyses have been saved to your account yet.</p>
             <Link
               to="/workspace"
               className="mt-3 inline-block rounded-lg bg-indigo-600/30 border border-indigo-500/30 px-3 py-1.5 text-xs text-indigo-300 hover:bg-indigo-600/40"
@@ -294,7 +384,7 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-300">
-                {history.slice(0, 5).map((item) => (
+                {recentHistory.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-850/40">
                     <td className="py-2.5 font-medium uppercase text-indigo-300">
                       {item.type}

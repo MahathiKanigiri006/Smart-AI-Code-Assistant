@@ -15,7 +15,7 @@ import {
   Download,
   Code2
 } from 'lucide-react';
-import { saveAnalysis } from '../services/historyStorage';
+import { createSavedCode } from '../services/api';
 
 export default function AnalysisResultCard({ 
   result, 
@@ -24,12 +24,13 @@ export default function AnalysisResultCard({
   type = 'explain', 
   language = 'java', 
   code = '',
-  modelUsed = 'Demo Mode',
-  isDemo = true,
+  modelUsed = 'Not run yet',
+  isDemo = false,
   onApplyCode = null
 }) {
   const [copiedSection, setCopiedSection] = useState(null);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const handleCopy = (text, sectionId) => {
     if (!text) return;
@@ -38,20 +39,21 @@ export default function AnalysisResultCard({
     setTimeout(() => setCopiedSection(null), 2000);
   };
 
-  const handleSaveToHistory = () => {
-    if (!result) return;
+  const handleSaveToHistory = async () => {
+    if (!result || !code) return;
     const summary = result.summary || result.purpose || 'Code analysis result';
-    saveAnalysis({
-      type,
-      language,
-      code,
-      summary,
-      result,
-      isDemo,
-      modelUsed
-    });
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    setSaveError('');
+    try {
+      await createSavedCode({
+        title: summary.slice(0, 200),
+        language,
+        sourceCode: code
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (error) {
+      setSaveError(error.message || 'Unable to save code.');
+    }
   };
 
   // Helper for Severity Badges
@@ -173,6 +175,7 @@ export default function AnalysisResultCard({
           <button
             type="button"
             onClick={handleSaveToHistory}
+            disabled={!code}
             className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-700 transition-colors"
           >
             {saved ? (
@@ -183,7 +186,7 @@ export default function AnalysisResultCard({
             ) : (
               <>
                 <Bookmark className="h-3.5 w-3.5 text-slate-400" />
-                <span>Save</span>
+                <span>Save Code</span>
               </>
             )}
           </button>
@@ -207,6 +210,7 @@ export default function AnalysisResultCard({
           </button>
         </div>
       </div>
+      {saveError && <p role="alert" className="border-b border-rose-500/30 bg-rose-950/20 px-4 py-2 text-xs text-rose-200">{saveError}</p>}
 
       {/* Result Content Body */}
       <div className="p-5 space-y-6 overflow-y-auto max-h-[650px] text-left text-xs sm:text-sm">

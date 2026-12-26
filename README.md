@@ -3,21 +3,19 @@
 > **A Next-Generation AI Developer Productivity & Code Intelligence Platform**  
 > *Software Engineering Capstone College Project • Full-Stack Architecture*
 
-[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.3.5-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2.1-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![React](https://img.shields.io/badge/React-18.3.1-blue.svg)](https://react.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4.16-38bdf8.svg)](https://tailwindcss.com/)
-[![Java](https://img.shields.io/badge/Java-21%20%2F%2023-orange.svg)](https://openjdk.org/)
+[![Java](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/)
 [![License](https://img.shields.io/badge/License-MIT-lightgrey.svg)](LICENSE)
 
 ---
 
 ## 1. Project Overview
 
-**Smart AI Code Assistant** is an intelligent, developer-centric learning and productivity platform designed to bridge the gap between academic theory and enterprise-grade software development. Built with a high-performance **React + Vite** frontend and an enterprise **Java Spring Boot 3** REST API backend, the application assists developers and computer science students in comprehending unfamiliar codebases, diagnosing subtle logic and memory bugs, refactoring code according to clean code principles, synthesizing automated unit tests, profiling algorithmic Big-O complexity, and interacting via a conversational developer chat.
+**Smart AI Code Assistant** is an intelligent, developer-centric learning and productivity platform designed to bridge the gap between academic theory and enterprise-grade software development. Built with a high-performance **React + Vite** frontend and an enterprise **Java Spring Boot 4** REST API backend, the application assists developers and computer science students in comprehending unfamiliar codebases, diagnosing subtle logic and memory bugs, refactoring code according to clean code principles, synthesizing automated unit tests, profiling algorithmic Big-O complexity, and interacting via a conversational developer chat.
 
-The platform provides dual operational modes:
-1. **Live Generative AI Mode**: Powered by a server-side Google Gemini API integration (credentials stored securely on the server; never exposed to the client).
-2. **Deterministic Demo Mode**: A zero-configuration fallback featuring deterministic, verified analyses across Java, Python, JavaScript, TypeScript, C, and C++ to ensure uninterrupted demonstrations even in offline or credential-restricted presentation environments.
+The platform uses server-side Groq by default and supports Google Gemini as an alternative. Provider failures are surfaced to the user; responses are never silently replaced with generated demo content. Deterministic responses are available only in the automated test profile.
 
 ---
 
@@ -37,8 +35,8 @@ Modern software engineering education and industry onboarding present critical h
 1. **Security-First Architecture**: Isolate all API credentials server-side within the Java Spring Boot service. Ensure user code is analyzed statically via heuristics and LLM reasoning—**never** executed arbitrarily on the host.
 2. **True Full-Stack Decoupling**: Build a modern, reactive single-page application (SPA) in React backed by robust Spring Boot REST endpoints with input validation, DTO encapsulation, and consistent error handling.
 3. **Multi-Language Adaptability**: Provide first-class static inspection for six major languages: **Java, Python, JavaScript, TypeScript, C, and C++**.
-4. **Reliable Demonstration Continuity**: Guarantee that the platform is 100% demonstrable in any academic review without crashing if external network access or paid AI API keys are unavailable.
-5. **Session & History Persistence**: Store analysis history locally in browser storage for instant retrieval, inspection, and review.
+4. **Honest Provider Availability**: Report missing credentials and upstream AI failures instead of presenting template output as a genuine model response.
+5. **Account Data Isolation**: Persist users, AI history, conversations, saved code, workspaces, and preferences in PostgreSQL, scoped to the authenticated account.
 
 ---
 
@@ -51,8 +49,9 @@ Modern software engineering education and industry onboarding present critical h
 - **Automated Unit Test Generator**: Generates comprehensive, isolated test suites tailored to native testing frameworks: **JUnit 5** (Java), **pytest** (Python), and **Jest/Vitest** (JavaScript/TypeScript).
 - **Algorithmic Complexity Profiler**: Formally derives Big-O asymptotic Time and Auxiliary Space bounds with mathematical justification.
 - **Conversational Coding Chat**: Interactive question-answering assistant for concepts like memory management, asynchronous patterns, and testing patterns.
-- **Persistent Analysis History**: Automatically saves analysis runs to `localStorage` with search filtering by type and language, modal review, one-click code copy, and delete management.
-- **Authentication-Ready Architecture**: Built-in developer session interface detailing future Spring Security JWT migration contracts.
+- **Persistent Analysis History**: Saves signed-in users' analysis runs to PostgreSQL with search filtering by type and language, detail review, and per-account deletion.
+- **Secure Authentication**: Registration and login with BCrypt password hashing, JWT access cookies, CSRF protection, logout revocation, and private profile APIs.
+- **Personal Data**: Server-side dashboard statistics, workspace, conversations, saved code, and preferences are isolated by authenticated user identity.
 
 ---
 
@@ -64,11 +63,13 @@ Modern software engineering education and industry onboarding present critical h
 - **Routing**: React Router DOM 6.28.0
 - **Styling**: Tailwind CSS 3.4.16 with dark-mode aesthetic, custom fonts (Inter & Fira Code), and glowing accents
 - **Iconography**: Lucide React 0.460.0
-- **Storage**: Browser LocalStorage API
+- **Storage**: PostgreSQL-backed REST APIs; no account data is trusted from browser storage
 
 ### Backend
-- **Language**: Java 21 / Java 23 (HotSpot 64-Bit Server VM)
-- **Framework**: Spring Boot 3.3.5
+- **Language**: Java 25 (HotSpot 64-Bit Server VM)
+- **Framework**: Spring Boot 4.2.1
+- **Persistence**: Spring Data JPA, Hibernate, PostgreSQL, Flyway migrations
+- **Security**: Spring Security, JWT, BCrypt, CSRF protection
 - **Build System**: Apache Maven 3.9.16
 - **Web Layer**: Spring Web (Spring MVC with embedded Apache Tomcat 10.1.31)
 - **Validation**: Spring Boot Validation (Hibernate Validator 8.0.1 with Jakarta Validation)
@@ -76,8 +77,9 @@ Modern software engineering education and industry onboarding present critical h
 - **Serialization**: Jackson Databind 2.17.x
 
 ### AI & LLM Integration
-- **Primary Provider**: Google Gemini REST API (`gemini-1.5-flash`, `gemini-1.5-pro`, `gemini-2.0-flash`)
-- **Fallback Engine**: Built-in Deterministic Demo Service (zero dependencies, 100% offline uptime)
+- **Providers**: Groq OpenAI-compatible Chat Completions API and Google Gemini REST API
+- **Credentials**: Read only by the backend from environment configuration
+- **Test Provider**: Deterministic responses are restricted to automated tests and are unavailable in production
 
 ---
 
@@ -85,44 +87,22 @@ Modern software engineering education and industry onboarding present critical h
 
 ```
 +-------------------------------------------------------------------------+
-|                              CLIENT TIER                                |
-|   React 18 + Vite SPA  |  Tailwind CSS  |  Lucide Icons  |  LocalStorage|
-|   (Runs on http://localhost:5173 - Proxy /api requests to 8080)         |
+| CLIENT: React + Vite SPA | HttpOnly JWT cookie | CSRF token             |
+| http://localhost:5173    | /api proxied to Spring Boot :8080            |
 +------------------------------------+------------------------------------+
                                      |
-                                     | REST JSON (HTTP POST/GET)
+                                     | Authenticated REST JSON
                                      v
 +------------------------------------+------------------------------------+
-|                             BACKEND TIER                                |
-|                   Spring Boot 3.3.5 REST API Service                    |
-|                        (Runs on http://localhost:8080)                  |
-|                                                                         |
-|   [ Controllers ]                                                       |
-|     * HealthController      (/api/health)                               |
-|     * AnalysisController    (/api/analysis/*)                           |
-|     * ChatController        (/api/chat)                                 |
-|                                                                         |
-|   [ Security & Validation ]                                             |
-|     * GlobalExceptionHandler (400 Bad Request, 500 Internal Error)       |
-|     * Jakarta Bean Validation (@NotBlank, @Size(max=50000))             |
-|     * CorsConfig (CORS allowed origins: localhost:5173)                 |
-|                                                                         |
-|   [ Service Router ]                                                    |
-|     * AiServiceRouter                                                   |
-|          |                                                              |
-|          +---> (If AI_ENABLED=true & key present)                       |
-|          |         └──> GeminiAiService (Google Gemini API)             |
-|          |                                                              |
-|          +---> (If AI_ENABLED=false or fallback)                        |
-|                    └──> DeterministicDemoAiService                      |
-+------------------------------------+------------------------------------+
-                                     |
-                                     | Secure Server-Side HTTPS (API Key)
-                                     v
-+------------------------------------+------------------------------------+
-|                            EXTERNAL AI                                  |
-|            Google Gemini API (generativelanguage.googleapis.com)        |
-+-------------------------------------------------------------------------+
+| BACKEND: Spring Boot 4.2.1                                           |
+| Auth/profile/dashboard | Analysis/history | Workspace/chat/saved code   |
+| Spring Security | BCrypt | JWT session revocation | CSRF | validation   |
+| JPA/Hibernate | additive Flyway migrations | PostgreSQL                 |
+| Groq / Gemini provider router; explicit demo mode only                 |
++---------------------------+------------------------+--------------------+
+                            |                        |
+                            v                        v
+                     PostgreSQL                 Groq / Gemini APIs
 ```
 
 ---
@@ -136,52 +116,25 @@ Modern software engineering education and industry onboarding present critical h
    - `AnalysisController` receives `AnalysisRequest`.
    - Jakarta Validation verifies `@NotBlank` and character length bounds (`<= 50,000`).
    - If invalid, `GlobalExceptionHandler` immediately returns HTTP 400 with a detailed field error payload.
-5. **AI Service Routing**:
-   - `AiServiceRouter` checks `AiProperties.isConfigured()`.
-   - If enabled and `AI_API_KEY` is present, `GeminiAiService` constructs the structured prompt and calls Gemini API via `java.net.http.HttpClient`.
-   - If credentials are unconfigured or the external provider fails/times out, `DeterministicDemoAiService` intercepts the request and generates a deterministic verified analysis.
-6. **Response Delivery**: The structured `AnalysisResponse` containing summary, issues list, and corrected code is returned as JSON to the React client.
-7. **Client Persistence & Rendering**: The frontend renders `AnalysisResultCard`, saves the record into `localStorage`, and updates the dashboard metric counter.
+5. **Identity & Validation**: Spring Security validates the JWT and resolves the account ID from the authenticated principal; request-supplied user IDs are not used for ownership.
+6. **AI Service Routing**: `AiServiceRouter` dispatches to the configured Groq or Gemini provider. Missing credentials or provider failures return explicit HTTP errors; deterministic output is unavailable outside automated tests.
+7. **Persistence & Delivery**: Analysis results are saved to PostgreSQL when account auto-save is enabled. Dashboard totals and history are queried from the authenticated user's rows.
 
 ---
 
 ## 8. Database Design & Persistence Status
 
-### Current MVP Implementation
-- **Client-Side Persistence**: Browser `localStorage` (`smart_ai_code_assistant_history`) manages persistent analysis history across page refreshes and browser restarts.
-- **Non-Blocking Operation**: The application starts immediately without requiring external database server installation or credentials.
+The backend uses PostgreSQL through Spring Data JPA/Hibernate. Versioned Flyway migrations create the schema additively; Hibernate runs with `ddl-auto=validate`, not schema recreation.
 
-### Target PostgreSQL Schema (Prepared for Production Persistence)
+The schema contains:
+- `app_users` and `auth_sessions` for BCrypt accounts and revocable JWT sessions.
+- `analysis_history` for per-user analysis payloads and results.
+- `ai_requests` for completed AI operations and recent dashboard activity; V2 backfills existing saved analyses and assistant replies.
+- `conversations` and `conversation_messages` for persistent chat threads.
+- `saved_code` and `workspaces` for private code records and editor state.
+- `user_preferences` for per-user defaults and history auto-save settings.
 
-```sql
--- User Account Table
-CREATE TABLE users (
-    id VARCHAR(36) PRIMARY KEY,
-    email VARCHAR(255) UNIQUE NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    full_name VARCHAR(100),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- Analysis Session Table
-CREATE TABLE analysis_sessions (
-    id VARCHAR(36) PRIMARY KEY,
-    user_id VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL,
-    analysis_type VARCHAR(50) NOT NULL,
-    language VARCHAR(30) NOT NULL,
-    source_code TEXT NOT NULL,
-    summary TEXT,
-    result_json JSONB NOT NULL,
-    model_used VARCHAR(100),
-    is_demo BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
--- Indexes for performance
-CREATE INDEX idx_analysis_user ON analysis_sessions(user_id);
-CREATE INDEX idx_analysis_type ON analysis_sessions(analysis_type);
-CREATE INDEX idx_analysis_created ON analysis_sessions(created_at DESC);
-```
+Rows are linked to the owning user with foreign keys and ownership-scoped repository queries. Migrations add tables and indexes without dropping existing tables or data.
 
 ---
 
@@ -189,6 +142,26 @@ CREATE INDEX idx_analysis_created ON analysis_sessions(created_at DESC);
 
 ### Base URL
 `http://localhost:8080/api`
+
+All endpoints other than `GET /health`, `GET /auth/csrf`, `POST /auth/register`, and `POST /auth/login` require the HttpOnly `SMART_AI_ACCESS` JWT cookie. Mutating requests to protected endpoints require the `XSRF-TOKEN` cookie and matching `X-XSRF-TOKEN` header. Response bodies below illustrate response shapes; live content is generated by the configured provider, and provider failures are returned as errors.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/auth/csrf` | Issue a CSRF token for browser mutations |
+| POST | `/auth/register` | Register and start an authenticated session |
+| POST | `/auth/login` | Authenticate and issue an access cookie |
+| POST | `/auth/logout` | Revoke the active session and clear its cookie |
+| GET / PUT | `/me` | Read/update the authenticated user's profile |
+| GET | `/dashboard` | Read database-backed, user-specific metrics |
+| POST | `/analysis/{explain,debug,improve,tests,complexity}` | Run analysis and optionally persist history |
+| GET / DELETE | `/history` | List or clear the authenticated user's history |
+| GET / DELETE | `/history/{id}` | Read or delete an owned history item |
+| POST / GET / DELETE | `/conversations` | Create, list, or delete owned conversations |
+| GET | `/conversations/{id}` | Read an owned conversation and its messages |
+| POST | `/chat` | Send a message; conversation identity/history are server-managed |
+| GET / PUT | `/workspace` | Read/update the authenticated user's workspace |
+| GET / POST / PUT / DELETE | `/saved-code[/{id}]` | Manage the authenticated user's saved code |
+| GET / PUT | `/preferences` | Read/update user preferences |
 
 ### 1. Health Check
 - **Endpoint**: `GET /api/health`
@@ -198,9 +171,9 @@ CREATE INDEX idx_analysis_created ON analysis_sessions(created_at DESC);
 {
   "status": "UP",
   "aiConfigured": false,
-  "aiProvider": "Deterministic Demo Provider",
-  "aiModel": "Deterministic Template Engine (v1.0)",
-  "mode": "Demo Mode",
+  "aiProvider": "Google Gemini",
+  "aiModel": "gemini-1.5-flash",
+  "mode": "AI Unavailable",
   "timestamp": "2026-10-29T04:30:31.053289696Z"
 }
 ```
@@ -220,8 +193,8 @@ CREATE INDEX idx_analysis_created ON analysis_sessions(created_at DESC);
   "success": true,
   "language": "java",
   "analysisType": "explain",
-  "demoMode": true,
-  "modelUsed": "Deterministic Demo Provider",
+  "demoMode": false,
+  "modelUsed": "Groq (configured model)",
   "result": {
     "summary": "Source code implementation in JAVA performing data processing and algorithmic operations.",
     "purpose": "Encapsulates logic to manipulate domain collections and control flow.",
@@ -300,9 +273,9 @@ CREATE INDEX idx_analysis_created ON analysis_sessions(created_at DESC);
 ```json
 {
   "success": true,
-  "reply": "In **JAVA**, memory leaks typically occur when references are retained by static fields, unbounded collections, or unclosed file descriptors...\n\n*Note: Running in Demo Mode.*",
-  "demoMode": true,
-  "modelUsed": "Deterministic Demo Provider"
+  "reply": "Example generated response from the configured AI provider.",
+  "demoMode": false,
+  "modelUsed": "Groq (configured model)"
 }
 ```
 
@@ -310,8 +283,8 @@ CREATE INDEX idx_analysis_created ON analysis_sessions(created_at DESC);
 
 ## 10. Installation Prerequisites
 
-- **Java Development Kit (JDK)**: Java 21 or Java 23 installed
-- **Apache Maven**: Version 3.8+ (Maven wrapper pre-configured in project)
+- **Java Development Kit (JDK)**: Java 25 installed
+- **Apache Maven**: Version 3.6.3 or later (no Maven wrapper is included)
 - **Node.js**: Version 18.0.0 or higher (v20+ recommended)
 - **npm**: Version 9.0.0 or higher
 - **Web Browser**: Modern Chromium, Firefox, or Safari browser
@@ -326,11 +299,14 @@ CREATE INDEX idx_analysis_created ON analysis_sessions(created_at DESC);
    ```bash
    cd backend
    ```
-2. Build the application and run unit tests:
+2. Create a local `backend/.env` from `.env.example`. Set PostgreSQL credentials and a private Base64 JWT secret of at least 32 bytes. The schema is applied with Flyway at startup; existing tables are not recreated.
+3. Select Java 25 and build/test:
    ```bash
+   export JAVA_HOME=/path/to/jdk-25
+   export PATH="$JAVA_HOME/bin:$PATH"
    mvn clean test
    ```
-3. Start the Spring Boot application:
+4. Start the Spring Boot application:
    ```bash
    mvn spring-boot:run
    ```
@@ -338,7 +314,7 @@ CREATE INDEX idx_analysis_created ON analysis_sessions(created_at DESC);
    ```bash
    java -jar target/smart-ai-code-assistant-backend-1.0.0.jar
    ```
-4. The backend starts on: `http://localhost:8080`
+5. The backend starts on: `http://localhost:8080`
    Verify health:
    ```bash
    curl http://localhost:8080/api/health
@@ -365,24 +341,18 @@ CREATE INDEX idx_analysis_created ON analysis_sessions(created_at DESC);
 
 ---
 
-## 12. AI Provider Configuration (Google Gemini)
+## 12. AI Provider Configuration
 
-To switch the application from **Demo Mode** to **Live AI Mode**:
+Groq is the default provider. Configure credentials only in `backend/.env` or the backend runtime environment:
 
-1. Visit [Google AI Studio](https://aistudio.google.com/) and generate an API key.
-2. In the `backend/` directory, create a `.env` file or export environment variables:
-   ```bash
-   export AI_ENABLED=true
-   export AI_PROVIDER=gemini
-   export AI_API_KEY=AIzaSy...YourActualGeminiKey
-   export AI_MODEL=gemini-1.5-flash
-   ```
-3. Restart the Spring Boot backend:
-   ```bash
-   java -jar target/smart-ai-code-assistant-backend-1.0.0.jar
-   ```
-4. Refresh `http://localhost:5173`. The connection pill will display:
-   `Live AI (gemini-1.5-flash)`.
+```properties
+AI_ENABLED=true
+AI_PROVIDER=groq
+GROQ_API_KEY=your_server_side_key
+GROQ_MODEL=llama-3.3-70b-versatile
+```
+
+To use Gemini instead, set `AI_PROVIDER=gemini`, `AI_API_KEY`, and `AI_MODEL`. Restart the backend after configuration. Never place provider credentials in a frontend `.env` file or commit a real key.
 
 ---
 
@@ -392,12 +362,19 @@ To switch the application from **Demo Mode** to **Live AI Mode**:
 
 | Variable | Default Value | Description |
 |---|---|---|
-| `PORT` | `8080` | Spring Boot HTTP server port |
-| `AI_ENABLED` | `false` | Enables external generative AI API calls |
-| `AI_PROVIDER` | `gemini` | AI provider adapter (`gemini`) |
-| `AI_API_KEY` | *(empty)* | Secret API key for Google Gemini |
-| `AI_MODEL` | `gemini-1.5-flash` | Model identifier (`gemini-1.5-flash`, `gemini-1.5-pro`) |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Allowed frontend origins for CORS |
+| `SERVER_PORT` | `8080` | Spring Boot HTTP server port |
+| `DB_URL` | `jdbc:postgresql://localhost:5432/smart_code_assistant` | PostgreSQL JDBC URL |
+| `DB_USERNAME`, `DB_PASSWORD` | *(required)* | PostgreSQL credentials |
+| `JWT_SECRET` | *(required)* | Base64-encoded secret with at least 32 decoded bytes |
+| `JWT_ISSUER` | `smart-ai-code-assistant` | JWT issuer claim |
+| `JWT_ACCESS_TOKEN_SECONDS` | `900` | Access-token lifetime |
+| `AUTH_COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
+| `AUTH_ALLOWED_ORIGINS` | localhost frontend origins | Allowed browser origins |
+| `AI_ENABLED` | `false` | Enables the selected live AI provider |
+| `AI_PROVIDER` | `groq` | `groq` or `gemini` |
+| `GROQ_API_KEY` | *(empty)* | Server-side Groq credential |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model identifier enabled for your account |
+| `AI_API_KEY`, `AI_MODEL` | Gemini default model | Server-side Gemini credential and model |
 
 ### Frontend (`frontend/.env`)
 
@@ -410,27 +387,33 @@ To switch the application from **Demo Mode** to **Live AI Mode**:
 
 ---
 
-## 14. Demo Mode Instructions
+## 14. Container Deployment
 
-If you are demonstrating this project without an internet connection or without an AI API key:
-1. Ensure `AI_ENABLED=false` or simply leave `AI_API_KEY` unset.
-2. The application automatically initializes in **Demo Mode**.
-3. In the Code Workspace, click **Load Sample** and choose any language (Java, Python, JavaScript, TypeScript, C, C++).
-4. Click **Explain Code**, **Debug Code**, **Improve Code**, **Generate Tests**, or **Analyze Complexity**.
-5. The system serves deterministic, verified analyses labeled with transparent **Demo Output** badges.
+The repository includes Dockerfiles for the Java 25 backend and Vite/Nginx frontend, a PostgreSQL-backed Compose stack, and a CI workflow. The Nginx container serves the SPA and reverse-proxies `/api` to the backend, keeping the browser and secure auth cookies on one origin.
+
+1. Copy the root environment template and populate real secrets locally:
+   ```bash
+   cp .env.example .env
+   ```
+   Generate a JWT secret with `openssl rand -base64 48`, set a strong database password, and provide a valid Groq API key. Never commit `.env`.
+2. Start the stack:
+   ```bash
+   docker compose up --build -d
+   ```
+3. Open `http://localhost:8080`. PostgreSQL data is stored in the named `postgres_data` volume; Flyway applies only additive migrations.
+4. For HTTPS production hosting, set `AUTH_COOKIE_SECURE=true`, configure `AUTH_ALLOWED_ORIGINS` and `CORS_ALLOWED_ORIGINS` to the public origin, and terminate TLS at a trusted reverse proxy/platform. Restrict database networking to the application network and store secrets in the host's secret manager.
+
+This repository cannot provision a public website by itself. A public URL requires a hosting account, domain/TLS configuration, and privately configured database/JWT/Groq secrets.
 
 ---
 
 ## 15. Testing & Verification Results
 
 ### Backend Automated Test Suite
-- **Framework**: Spring Boot Test with JUnit 5 and MockMvc
-- **Test Command**: `mvn clean test`
-- **Results**:
-  - `HealthControllerTest`: Passed (1/1 tests)
-  - `AnalysisControllerTest`: Passed (4/4 tests including validation constraints)
-  - `ChatControllerTest`: Passed (2/2 tests including bad request handling)
-  - **Total**: **7 tests run, 0 failures, 0 errors, 0 skipped**
+- **Framework**: Spring Boot Test, JUnit 5, MockMvc, and PostgreSQL Testcontainers
+- **Test Command**: `mvn -f backend/pom.xml clean verify`
+- Requires Docker for PostgreSQL integration tests.
+- Covers additive migration/replay, registration, password hashing/change, JWT login/logout, CSRF, provider request/error mapping, persistence, and cross-user ownership.
 
 ### Frontend Production Build
 - **Bundler**: Vite 5.4.11
@@ -441,8 +424,8 @@ If you are demonstrating this project without an internet connection or without 
 
 ## 16. Current Limitations
 
-1. **Static Analysis Only**: For strict security compliance, submitted source code is analyzed statically through AST heuristic rules and LLM reasoning. The server deliberately does not execute arbitrary submitted code.
-2. **Local Session Scope**: In the current MVP phase, user authentication runs in local developer mode and analysis history is persisted in browser `localStorage`.
+1. **External Runtime Configuration**: The backend requires PostgreSQL credentials and a JWT signing secret before it starts. Live AI requests also require provider credentials and network access.
+2. **Groq Live Call**: Automated tests validate the Groq HTTP contract locally; live provider calls require a valid, authorized API key and are not run by default.
 3. **Single File Context**: The workspace currently analyzes single code snippets rather than multi-file git repositories.
 
 ---
@@ -451,8 +434,8 @@ If you are demonstrating this project without an internet connection or without 
 
 - [ ] **Multi-File Project Analysis**: Upload zip archives or link GitHub repositories for inter-file reference tracking.
 - [ ] **Containerized Sandboxed Code Execution**: Execute generated unit tests in ephemeral Docker containers to verify test passage dynamically.
-- [ ] **Spring Security + JWT Authentication**: Full server-side user registration, password hashing with BCrypt, and token-based API authentication.
-- [ ] **PostgreSQL Persistence**: Migrate analysis history to persistent PostgreSQL storage using Spring Data JPA.
+- [x] **Spring Security + JWT Authentication**: Server-side registration, BCrypt password hashing, revocable JWT sessions, and account-scoped API access.
+- [x] **PostgreSQL Persistence**: Flyway-managed schema for users, analysis history, conversations, saved code, workspace, and preferences.
 
 ---
 
@@ -472,10 +455,10 @@ To include screenshots in this repository for GitHub and portfolio presentation:
 
 ## 19. Resume & GitHub Project Summary
 
-**Smart AI Code Assistant** | *Java Spring Boot, React, Vite, Tailwind CSS, Google Gemini API*
+**Smart AI Code Assistant** | *Java Spring Boot, React, Vite, PostgreSQL, Groq and Gemini APIs*
 - Architected and built an AI-assisted developer productivity platform supporting code comprehension, bug remediation, automated test synthesis, and Big-O complexity profiling across 6 programming languages.
-- Implemented a decoupled REST API using Java 21 and Spring Boot 3.3.5 with custom DTO validation, structured exception handling, and configurable AI provider adapters with zero-fail demo fallback.
-- Built a responsive single-page application in React 18 featuring custom line-number code editors, tab-indentation handling, real-time status diagnostics, and persistent local storage caching.
+- Implemented a decoupled REST API using Java 25 and Spring Boot 4.2.1 with BCrypt/JWT authentication, CSRF protection, Flyway-managed PostgreSQL, and owner-scoped data access.
+- Built a responsive React 18 single-page application with account-backed workspace, dashboard, analysis history, conversations, saved code, and preferences.
 - Enforced strict security practices: 100% server-side credential isolation, zero client secret exposure, input size limits, and refusal of arbitrary remote code execution.
 
 ---

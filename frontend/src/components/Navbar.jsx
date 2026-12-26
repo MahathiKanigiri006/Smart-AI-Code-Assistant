@@ -1,23 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { 
   Code2, 
-  Sparkles, 
-  Wifi, 
-  WifiOff, 
-  ShieldAlert, 
-  Terminal, 
-  User, 
-  Menu, 
-  X, 
-  Github,
+  LogOut,
+  UserRound,
+  Menu,
   Zap
 } from 'lucide-react';
 import { checkBackendHealth } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 
-export default function Navbar({ onOpenAuth, onToggleSidebar }) {
+function Navbar({ onToggleSidebar }) {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const [health, setHealth] = useState({ online: false, mode: 'Checking...', aiConfigured: false });
+  const [logoutError, setLogoutError] = useState('');
 
   useEffect(() => {
     let mounted = true;
@@ -33,6 +31,18 @@ export default function Navbar({ onOpenAuth, onToggleSidebar }) {
       clearInterval(interval);
     };
   }, []);
+
+  const handleLogout = async () => {
+    setLogoutError('');
+    try {
+      await logout();
+      navigate('/', { replace: true });
+    } catch (error) {
+      setLogoutError(error.message || 'Unable to log out.');
+    }
+  };
+
+  const aiLabel = health.aiConfigured ? 'AI Live' : health.mode === 'Demo Mode' ? 'Demo Mode' : 'AI Unavailable';
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-800 bg-[#080d1a]/90 backdrop-blur-md">
@@ -72,30 +82,30 @@ export default function Navbar({ onOpenAuth, onToggleSidebar }) {
           {/* AI / Backend Connection Badge */}
           <div 
             className="flex items-center gap-2 rounded-full px-3 py-1 text-xs border transition-colors bg-slate-900/80"
-            title={health.online ? (health.aiConfigured ? `Connected to ${health.aiModel}` : 'Spring Boot active in Demo Mode') : 'Backend server offline (Using client demo mode)'}
+            title={health.online ? (health.aiConfigured ? `Connected to ${health.aiModel}` : health.mode) : 'Backend server offline'}
           >
             <span className="relative flex h-2 w-2">
               <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
                 health.online 
-                  ? (health.aiConfigured ? 'bg-emerald-400' : 'bg-amber-400') 
+                  ? (health.aiConfigured ? 'bg-emerald-400' : health.mode === 'Demo Mode' ? 'bg-amber-400' : 'bg-rose-400')
                   : 'bg-rose-400'
               }`}></span>
               <span className={`relative inline-flex rounded-full h-2 w-2 ${
                 health.online 
-                  ? (health.aiConfigured ? 'bg-emerald-500' : 'bg-amber-500') 
+                  ? (health.aiConfigured ? 'bg-emerald-500' : health.mode === 'Demo Mode' ? 'bg-amber-500' : 'bg-rose-500')
                   : 'bg-rose-500'
               }`}></span>
             </span>
             <span className="font-medium text-slate-300 hidden md:inline">
-              {health.online ? (health.aiConfigured ? 'AI Live' : 'Demo Mode') : 'Demo Mode'}
+              {health.online ? aiLabel : 'Backend Offline'}
             </span>
             <span className="text-[10px] text-slate-400 hidden xl:inline">
-              {health.online ? (health.aiConfigured ? health.aiModel : 'Deterministic') : 'Offline Fallback'}
+              {health.online ? (health.aiConfigured ? health.aiModel : health.mode) : 'No AI response'}
             </span>
           </div>
 
           {/* Quick Launch Workspace Link */}
-          {location.pathname !== '/workspace' && (
+          {user && location.pathname !== '/workspace' && (
             <Link 
               to="/workspace"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:from-indigo-500 hover:to-purple-500 transition-all"
@@ -105,18 +115,37 @@ export default function Navbar({ onOpenAuth, onToggleSidebar }) {
             </Link>
           )}
 
-          {/* Auth Button */}
-          <button
-            type="button"
-            onClick={onOpenAuth}
-            className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
-          >
-            <User className="h-3.5 w-3.5 text-indigo-400" />
-            <span className="hidden sm:inline">Developer</span>
-          </button>
+          {user ? (
+            <>
+              <Link
+                to="/settings"
+                className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
+              >
+                <UserRound className="h-3.5 w-3.5 text-indigo-400" />
+                <span className="max-w-32 truncate">{user.displayName}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title={logoutError || 'Sign out'}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-rose-300"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Sign out</span>
+              </button>
+              {logoutError && <span role="alert" className="max-w-40 text-[10px] text-rose-300">{logoutError}</span>}
+            </>
+          ) : (
+            <>
+              <Link to="/login" className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white">Sign in</Link>
+              <Link to="/register" className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500">Create account</Link>
+            </>
+          )}
 
         </div>
       </div>
     </header>
   );
 }
+
+export default React.memo(Navbar);

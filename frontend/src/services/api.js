@@ -1,173 +1,227 @@
-// API Client for Smart AI Code Assistant Spring Boot REST API
-import { SAMPLES } from '../utils/samples';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
 
-/**
- * Health check endpoint call to Java Spring Boot backend
- */
+let csrfToken;
+
+async function getCsrfToken() {
+  if (csrfToken) return csrfToken;
+  const response = await fetch(`${API_BASE}/auth/csrf`, {
+    credentials: 'include',
+    headers: { Accept: 'application/json' }
+  });
+  if (!response.ok) {
+    throw new ApiError('Could not initialize secure request validation.', response.status);
+  }
+  const data = await response.json();
+  if (!data.token) {
+    throw new ApiError('The backend did not provide a CSRF token.', response.status);
+  }
+  csrfToken = data.token;
+  return csrfToken;
+}
+
+export async function apiRequest(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const headers = new Headers(options.headers || {});
+  headers.set('Accept', 'application/json');
+
+  if (options.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    headers.set('X-XSRF-TOKEN', await getCsrfToken());
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    method,
+    headers,
+    credentials: 'include'
+  });
+
+  if (response.status === 204) return null;
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { message: text };
+    }
+  }
+  if (!response.ok) {
+    throw new ApiError(data?.message || data?.error || `Request failed (${response.status}).`, response.status);
+  }
+  return data;
+}
+
+export function getCurrentUser() {
+  return apiRequest('/me');
+}
+
+export function registerAccount({ email, displayName, password }) {
+  return apiRequest('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ email, displayName, password })
+  });
+}
+
+export function loginAccount({ email, password }) {
+  return apiRequest('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password })
+  });
+}
+
+export function logoutAccount() {
+  return apiRequest('/auth/logout', { method: 'POST' });
+}
+
 export async function checkBackendHealth() {
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2500);
-
-    const response = await fetch(`${API_BASE}/health`, {
-      signal: controller.signal,
-      headers: { 'Accept': 'application/json' }
-    });
-    clearTimeout(timeoutId);
-
-    if (response.ok) {
-      const data = await response.json();
-      return {
-        online: true,
-        aiConfigured: data.aiConfigured || false,
-        aiProvider: data.aiProvider || 'Unknown',
-        aiModel: data.aiModel || 'None',
-        mode: data.mode || (data.aiConfigured ? 'Live AI' : 'Demo Mode'),
-        timestamp: data.timestamp
-      };
-    }
-    return { online: false, aiConfigured: false, mode: 'Offline / Client Demo Fallback' };
-  } catch (err) {
+    const data = await apiRequest('/health');
+    return {
+      online: true,
+      aiConfigured: Boolean(data.aiConfigured),
+      aiProvider: data.aiProvider || 'Not configured',
+      aiModel: data.aiModel || 'None',
+      mode: data.mode || (data.aiConfigured ? 'Live AI' : 'AI Unavailable'),
+      timestamp: data.timestamp
+    };
+  } catch (error) {
     return {
       online: false,
       aiConfigured: false,
-      mode: 'Offline / Client Demo Fallback',
-      error: err.name === 'AbortError' ? 'Connection timed out' : 'Backend unreachable'
+      aiProvider: 'Unavailable',
+      aiModel: 'None',
+      mode: 'Backend unavailable',
+      error: error.message
     };
   }
 }
 
-/**
- * Universal analysis runner: attempts real backend first, falls back gracefully to demo mode
- */
-async function runAnalysis(endpoint, payload, analysisType) {
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20000); // 20s timeout for AI response
-
-    const response = await fetch(`${API_BASE}/analysis/${endpoint}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal
-    });
-    clearTimeout(timeoutId);
-
-    if (response.ok) {
-      const data = await response.json();
-      return {
-        success: true,
-        data: data.result || data,
-        isDemo: data.demoMode ?? false,
-        modelUsed: data.modelUsed || (data.demoMode ? 'Deterministic Demo Provider' : 'Gemini AI'),
-        source: 'backend'
-      };
-    }
-
-    // If backend returned 4xx or 5xx, try to read backend error
-    const errText = await response.text();
-    console.warn(`Backend responded with ${response.status}: ${errText}`);
-    return getClientDemoFallback(payload.language, payload.code, analysisType, `Backend HTTP ${response.status}: ${errText}`);
-  } catch (netErr) {
-    console.warn('Backend call failed, using client demo fallback:', netErr.message);
-    return getClientDemoFallback(payload.language, payload.code, analysisType, 'Backend unreachable. Running client-side demonstration.');
-  }
-}
-
-export async function explainCode(language, code) {
-  return runAnalysis('explain', { language, code }, 'explain');
-}
-
-export async function debugCode(language, code) {
-  return runAnalysis('debug', { language, code }, 'debug');
-}
-
-export async function improveCode(language, code) {
-  return runAnalysis('improve', { language, code }, 'improve');
-}
-
-export async function generateTests(language, code) {
-  return runAnalysis('tests', { language, code }, 'tests');
-}
-
-export async function analyzeComplexity(language, code) {
-  return runAnalysis('complexity', { language, code }, 'complexity');
-}
-
-export async function sendChatMessage(message, conversationHistory = [], language = 'java', contextCode = '') {
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20000);
-
-    const response = await fetch(`${API_BASE}/chat`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({
-        message,
-        history: conversationHistory,
-        language,
-        contextCode
-      }),
-      signal: controller.signal
-    });
-    clearTimeout(timeoutId);
-
-    if (response.ok) {
-      const data = await response.json();
-      return {
-        reply: data.reply || data.message,
-        isDemo: data.demoMode ?? false,
-        modelUsed: data.modelUsed || (data.demoMode ? 'Deterministic Demo Provider' : 'Gemini AI')
-      };
-    }
-  } catch (err) {
-    console.warn('Chat backend unreachable, using fallback response:', err);
-  }
-
-  // Conversational fallback
+async function runAnalysis(endpoint, payload) {
+  const data = await apiRequest(`/analysis/${endpoint}`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
   return {
-    reply: generateDeterministicChatReply(message, language),
-    isDemo: true,
-    modelUsed: 'Demo Mode (Offline Fallback)'
+    success: data.success,
+    data: data.result,
+    isDemo: data.demoMode,
+    modelUsed: data.modelUsed,
+    timestamp: data.timestamp
   };
 }
 
-/**
- * Client-side deterministic fallback when backend is offline or unconfigured
- */
-function getClientDemoFallback(language, code, analysisType, notice) {
-  const langKey = (language || 'java').toLowerCase();
-  const sample = SAMPLES[langKey] || SAMPLES.java;
-  const analysisData = sample.analyses[analysisType] || sample.analyses.explain;
-
-  return {
-    success: true,
-    data: analysisData,
-    isDemo: true,
-    modelUsed: 'Demo Mode (Deterministic Template)',
-    source: 'client-fallback',
-    notice: notice || 'Real AI is unconfigured or backend offline. Showing verified deterministic sample analysis.'
-  };
+export function explainCode(language, code) {
+  return runAnalysis('explain', { language, code });
 }
 
-function generateDeterministicChatReply(message, language) {
-  const lower = message.toLowerCase();
-  if (lower.includes('memory leak') || lower.includes('leak')) {
-    return `In **${language.toUpperCase()}**, memory leaks frequently occur when objects remain referenced by static variables, unclosed streams, or un-deregistered event listeners. To prevent this:\n\n1. Ensure bounded collections with LRU eviction.\n2. Always close resources using \`try-with-resources\` (Java) or context managers (\`with\` in Python).\n3. Use memory profiling tools like VisualVM or Valgrind.\n\n*Note: This is a demonstration reply from the demo mode engine.*`;
-  }
-  if (lower.includes('complexity') || lower.includes('big o')) {
-    return `Big O notation measures the asymptotic upper bound of an algorithm's execution time or memory footprint. Common categories include:\n- **O(1)**: Constant time (e.g., Hash table lookup)\n- **O(log N)**: Logarithmic time (e.g., Binary Search)\n- **O(N)**: Linear time (e.g., Single loop traversal)\n- **O(N log N)**: Linearithmic time (e.g., MergeSort, QuickSort average)\n- **O(N²)**: Quadratic time (e.g., Nested loop comparisons)\n\n*Note: This is a demonstration reply from the demo mode engine.*`;
-  }
-  if (lower.includes('test') || lower.includes('unit test')) {
-    return `Effective unit tests follow the **AAA Pattern** (Arrange, Act, Assert). Good unit tests should be isolated, deterministic, fast, and test both happy paths and edge cases (null inputs, empty boundaries, large numbers).\n\n*Note: This is a demonstration reply from the demo mode engine.*`;
-  }
-  return `Hello! I am your **Smart AI Code Assistant**. You asked: "${message}".\n\nWhen connected to a live Google Gemini API key or configured AI backend, I provide contextual reasoning directly on your custom code. Currently running in **Demo Mode**.\n\nTo enable full live AI responses, configure your \`AI_API_KEY\` in \`backend/.env\` or the system environment!`;
+export function debugCode(language, code) {
+  return runAnalysis('debug', { language, code });
+}
+
+export function improveCode(language, code) {
+  return runAnalysis('improve', { language, code });
+}
+
+export function generateTests(language, code) {
+  return runAnalysis('tests', { language, code });
+}
+
+export function analyzeComplexity(language, code) {
+  return runAnalysis('complexity', { language, code });
+}
+
+export function getDashboard() {
+  return apiRequest('/dashboard');
+}
+
+export function getHistory() {
+  return apiRequest('/history');
+}
+
+export function deleteAnalysis(id) {
+  return apiRequest(`/history/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function clearAnalysisHistory() {
+  return apiRequest('/history', { method: 'DELETE' });
+}
+
+export function getWorkspace() {
+  return apiRequest('/workspace');
+}
+
+export function updateWorkspace(workspace) {
+  return apiRequest('/workspace', { method: 'PUT', body: JSON.stringify(workspace) });
+}
+
+export function getConversations() {
+  return apiRequest('/conversations');
+}
+
+export function getConversation(id) {
+  return apiRequest(`/conversations/${encodeURIComponent(id)}`);
+}
+
+export function createConversation(title = '') {
+  return apiRequest('/conversations', { method: 'POST', body: JSON.stringify({ title }) });
+}
+
+export function deleteConversation(id) {
+  return apiRequest(`/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function sendChatMessage(message, conversationId, language = 'java', contextCode = '') {
+  return apiRequest('/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message, conversationId, language, contextCode })
+  });
+}
+
+export function getSavedCode() {
+  return apiRequest('/saved-code');
+}
+
+export function createSavedCode(savedCode) {
+  return apiRequest('/saved-code', { method: 'POST', body: JSON.stringify(savedCode) });
+}
+
+export function updateSavedCode(id, savedCode) {
+  return apiRequest(`/saved-code/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(savedCode)
+  });
+}
+
+export function deleteSavedCode(id) {
+  return apiRequest(`/saved-code/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export function getPreferences() {
+  return apiRequest('/preferences');
+}
+
+export function updatePreferences(preferences) {
+  return apiRequest('/preferences', { method: 'PUT', body: JSON.stringify(preferences) });
+}
+
+export function updateProfile(profile) {
+  return apiRequest('/me', { method: 'PUT', body: JSON.stringify(profile) });
+}
+
+export function changePassword(currentPassword, newPassword) {
+  return apiRequest('/me/password', {
+    method: 'PUT',
+    body: JSON.stringify({ currentPassword, newPassword })
+  });
 }

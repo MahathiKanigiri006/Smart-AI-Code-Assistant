@@ -10,6 +10,7 @@ import {
   Gauge, 
   MessageSquareCode, 
   History, 
+  Bookmark,
   Settings,
   HelpCircle,
   ExternalLink,
@@ -27,10 +28,11 @@ const NAV_ITEMS = [
   { name: 'Complexity', path: '/complexity', icon: Gauge },
   { name: 'Coding Chat', path: '/chat', icon: MessageSquareCode },
   { name: 'History', path: '/history', icon: History },
+  { name: 'Saved Code', path: '/saved-code', icon: Bookmark },
   { name: 'Settings', path: '/settings', icon: Settings },
 ];
 
-export default function Sidebar({ isOpen, onClose }) {
+function Sidebar({ isOpen, isCollapsed, onClose, onToggleCollapse }) {
   return (
     <>
       {/* Mobile backdrop */}
@@ -43,14 +45,26 @@ export default function Sidebar({ isOpen, onClose }) {
 
       {/* Sidebar container */}
       <aside 
-        className={`fixed top-16 bottom-0 left-0 z-40 w-64 border-r border-slate-800 bg-[#090f1d] flex flex-col justify-between transition-transform duration-200 ease-in-out md:translate-x-0 ${
+        className={`fixed top-16 bottom-0 left-0 z-40 w-64 shrink-0 ${isCollapsed ? 'md:w-20' : 'md:w-64'} overflow-hidden border-r border-slate-800 bg-[#090f1d] flex flex-col justify-between transition-[width,transform] duration-200 ease-in-out md:sticky md:top-16 md:bottom-auto md:h-[calc(100vh-4rem)] md:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Navigation list */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 space-y-1">
+          <div className={`flex items-center pb-2 ${isCollapsed ? 'justify-center px-0' : 'justify-between px-3'}`}>
+            <span className={`text-[11px] font-semibold uppercase tracking-wider text-slate-400 ${isCollapsed ? 'md:hidden' : ''}`}>
             Developer Tools
+            </span>
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!isCollapsed}
+              title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white md:inline-flex"
+            >
+              <ChevronRight className={`h-4 w-4 transition-transform duration-200 ${isCollapsed ? '' : 'rotate-180'}`} />
+            </button>
           </div>
 
           {NAV_ITEMS.map((item) => {
@@ -60,6 +74,8 @@ export default function Sidebar({ isOpen, onClose }) {
                 key={item.path}
                 to={item.path}
                 onClick={onClose}
+                aria-label={item.name}
+                title={isCollapsed ? item.name : undefined}
                 className={({ isActive }) => `
                   group flex items-center justify-between rounded-lg px-3 py-2.5 text-xs font-medium transition-all
                   ${isActive 
@@ -67,13 +83,14 @@ export default function Sidebar({ isOpen, onClose }) {
                     : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
                   }
                   ${item.highlight && !isActive ? 'border border-indigo-500/20 bg-indigo-950/20 text-indigo-300' : ''}
+                  ${isCollapsed ? 'md:justify-center md:px-0' : ''}
                 `}
               >
-                <div className="flex items-center gap-3">
+                <div className={`flex min-w-0 items-center gap-3 ${isCollapsed ? 'md:justify-center md:gap-0' : ''}`}>
                   <Icon className={`h-4 w-4 transition-transform group-hover:scale-110`} />
-                  <span>{item.name}</span>
+                  <span className={isCollapsed ? 'md:hidden' : ''}>{item.name}</span>
                 </div>
-                {item.highlight && (
+                {item.highlight && !isCollapsed && (
                   <span className="rounded-full bg-indigo-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-300 border border-indigo-500/30">
                     Core
                   </span>
@@ -84,7 +101,7 @@ export default function Sidebar({ isOpen, onClose }) {
         </div>
 
         {/* Bottom card: College Project & Sandbox Notice */}
-        <div className="p-3 border-t border-slate-800/80 bg-slate-950/40">
+        <div className={`p-3 border-t border-slate-800/80 bg-slate-950/40 ${isCollapsed ? 'md:hidden' : ''}`}>
           <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
             <div className="flex items-center gap-2 mb-1.5">
               <ShieldCheck className="h-4 w-4 text-emerald-400" />
@@ -103,3 +120,5 @@ export default function Sidebar({ isOpen, onClose }) {
     </>
   );
 }
+
+export default React.memo(Sidebar);

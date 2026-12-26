@@ -1,7 +1,7 @@
 package com.smartai.codeassistant.service.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import com.smartai.codeassistant.config.AiProperties;
 import com.smartai.codeassistant.dto.AnalysisRequest;
 import com.smartai.codeassistant.dto.AnalysisResponse;
@@ -9,6 +9,7 @@ import com.smartai.codeassistant.dto.ChatRequest;
 import com.smartai.codeassistant.dto.ChatResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -25,22 +26,20 @@ public class GeminiAiService implements AiProviderService {
     private static final String GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 
     private final AiProperties aiProperties;
-    private final DeterministicDemoAiService demoFallback;
     private final HttpClient httpClient;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
-    public GeminiAiService(AiProperties aiProperties, DeterministicDemoAiService demoFallback) {
+    public GeminiAiService(AiProperties aiProperties) {
         this.aiProperties = aiProperties;
-        this.demoFallback = demoFallback;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
-        this.objectMapper = new ObjectMapper();
+        this.objectMapper = JsonMapper.builder().build();
     }
 
     @Override
     public boolean isAvailable() {
-        return aiProperties.isConfigured();
+        return aiProperties.isGeminiConfigured();
     }
 
     @Override
@@ -56,8 +55,7 @@ public class GeminiAiService implements AiProviderService {
     @Override
     public AnalysisResponse analyze(String taskType, AnalysisRequest request) {
         if (!isAvailable()) {
-            logger.info("Gemini AI is not configured or disabled. Delegating to demo fallback.");
-            return demoFallback.analyze(taskType, request);
+            throw new AiProviderException(HttpStatus.SERVICE_UNAVAILABLE, "Gemini is selected but not configured");
         }
 
         try {
@@ -76,18 +74,18 @@ public class GeminiAiService implements AiProviderService {
                     parsedResult
             );
 
+        } catch (AiProviderException ex) {
+            throw ex;
         } catch (Exception e) {
-            logger.error("Failed to execute Gemini AI call: {}. Falling back to demo mode.", e.getMessage());
-            AnalysisResponse fallback = demoFallback.analyze(taskType, request);
-            fallback.setModelUsed("Demo Mode (Fallback after provider error: " + e.getMessage() + ")");
-            return fallback;
+            logger.error("Gemini analysis request failed: {}", e.getClass().getSimpleName());
+            throw new AiProviderException(HttpStatus.BAD_GATEWAY, "Gemini analysis request failed");
         }
     }
 
     @Override
     public ChatResponse chat(ChatRequest request) {
         if (!isAvailable()) {
-            return demoFallback.chat(request);
+            throw new AiProviderException(HttpStatus.SERVICE_UNAVAILABLE, "Gemini is selected but not configured");
         }
 
         try {
@@ -101,16 +99,16 @@ public class GeminiAiService implements AiProviderService {
                     "Google Gemini (" + aiProperties.getModel() + ")"
             );
 
+        } catch (AiProviderException ex) {
+            throw ex;
         } catch (Exception e) {
-            logger.error("Failed to execute Gemini chat call: {}. Falling back to demo mode.", e.getMessage());
-            ChatResponse fallback = demoFallback.chat(request);
-            fallback.setModelUsed("Demo Mode (Fallback after provider error: " + e.getMessage() + ")");
-            return fallback;
+            logger.error("Gemini chat request failed: {}", e.getClass().getSimpleName());
+            throw new AiProviderException(HttpStatus.BAD_GATEWAY, "Gemini chat request failed");
         }
     }
 
     private String callGeminiApi(String promptText) throws Exception {
-        String endpoint = GEMINI_API_URL + aiProperties.getModel() + ":generateContent?key=" + aiProperties.getApiKey();
+        String endpoint = GEMINI_API_URL + aiProperties.getModel() + ":generateContent";
 
         // Construct Gemini REST Request Body
         Map<String, Object> textPart = Map.of("text", promptText);
@@ -131,6 +129,7 @@ public class GeminiAiService implements AiProviderService {
 
         HttpRequest httpRequest = HttpRequest.newBuilder()
                 .uri(URI.create(endpoint))
+                .header("x-goog-api-key", aiProperties.getApiKey())
                 .header("Content-Type", "application/json")
                 .timeout(Duration.ofSeconds(25))
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
@@ -139,7 +138,8 @@ public class GeminiAiService implements AiProviderService {
         HttpResponse<String> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
 
         if (httpResponse.statusCode() != 200) {
-            throw new RuntimeException("Gemini API returned HTTP " + httpResponse.statusCode() + ": " + httpResponse.body());
+            throw new AiProviderException(HttpStatus.BAD_GATEWAY,
+                    "Gemini returned HTTP " + httpResponse.statusCode());
         }
 
         JsonNode rootNode = objectMapper.readTree(httpResponse.body());
@@ -151,7 +151,7 @@ public class GeminiAiService implements AiProviderService {
             }
         }
 
-        throw new RuntimeException("Unexpected Gemini API response structure: " + httpResponse.body());
+        throw new AiProviderException(HttpStatus.BAD_GATEWAY, "Gemini returned an unsupported response");
     }
 
     private String buildAnalysisPrompt(String taskType, String language, String code) {

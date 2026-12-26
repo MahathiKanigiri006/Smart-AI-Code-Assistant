@@ -13,39 +13,54 @@ import {
   BookmarkCheck,
   X
 } from 'lucide-react';
-import { getHistory, deleteAnalysis, clearHistory } from '../services/historyStorage';
+import { clearAnalysisHistory, deleteAnalysis, getHistory } from '../services/api';
 import AnalysisResultCard from '../components/AnalysisResultCard';
 
 export default function HistoryPage() {
   const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [selectedItem, setSelectedItem] = useState(null);
   const [filterType, setFilterType] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
 
-  const loadData = () => {
-    setHistory(getHistory());
+  const loadData = async () => {
+    setError('');
+    try {
+      setHistory(await getHistory());
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to load your analysis history.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
     loadData();
-    window.addEventListener('history-updated', loadData);
-    return () => window.removeEventListener('history-updated', loadData);
   }, []);
 
-  const handleDelete = (id, e) => {
+  const handleDelete = async (id, e) => {
     e.stopPropagation();
-    deleteAnalysis(id);
-    if (selectedItem?.id === id) {
-      setSelectedItem(null);
+    try {
+      await deleteAnalysis(id);
+      setHistory((current) => current.filter((item) => item.id !== id));
+      if (selectedItem?.id === id) setSelectedItem(null);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to delete this history item.');
     }
   };
 
-  const handleClearAll = () => {
-    clearHistory();
-    setConfirmClearOpen(false);
-    setSelectedItem(null);
+  const handleClearAll = async () => {
+    try {
+      await clearAnalysisHistory();
+      setHistory([]);
+      setConfirmClearOpen(false);
+      setSelectedItem(null);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to clear your history.');
+    }
   };
 
   const handleCopyCode = (code, id, e) => {
@@ -75,10 +90,10 @@ export default function HistoryPage() {
             <History className="h-6 w-6 text-indigo-400" />
             <span>Analysis History & Saved Sessions</span>
           </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Locally stored record of code analyses, explanations, bug diagnostics, and test suites.
-          </p>
+          <p className="mt-1 text-xs text-slate-400">Your account's private record of analyses, explanations, bug diagnostics, and generated tests.</p>
         </div>
+
+        {error && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-950/20 p-3 text-xs text-rose-200">{error}</p>}
 
         {history.length > 0 && (
           <button
@@ -126,13 +141,15 @@ export default function HistoryPage() {
       </div>
 
       {/* History Items Grid */}
-      {filtered.length === 0 ? (
+      {loading ? (
+        <p className="py-12 text-center text-sm text-slate-400">Loading your history…</p>
+      ) : filtered.length === 0 ? (
         <div className="text-center py-16 border border-dashed border-slate-800 rounded-2xl bg-[#0d1322]/50">
           <Clock className="h-10 w-10 text-slate-600 mx-auto mb-3" />
           <h3 className="text-sm font-semibold text-slate-300">No History Found</h3>
           <p className="mt-1 text-xs text-slate-400 max-w-sm mx-auto">
-            {history.length === 0 
-              ? "Analyses you run in the workspace will appear here automatically." 
+            {history.length === 0
+              ? 'Analyses you run while signed in will appear here automatically.'
               : "No items match your active filters or search query."}
           </p>
         </div>
@@ -246,7 +263,7 @@ export default function HistoryPage() {
             </div>
             <h3 className="text-base font-bold text-white">Clear Analysis History?</h3>
             <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-              This will permanently delete all saved analyses from your browser's local storage. This action cannot be undone.
+              This permanently deletes all analysis history for your account. This action cannot be undone.
             </p>
             <div className="mt-6 flex items-center justify-center gap-3">
               <button

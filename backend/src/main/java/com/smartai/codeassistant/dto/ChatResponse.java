@@ -1,6 +1,7 @@
 package com.smartai.codeassistant.dto;
 
 import java.time.Instant;
+import java.util.UUID;
 
 public class ChatResponse {
 
@@ -9,6 +10,7 @@ public class ChatResponse {
     private boolean demoMode;
     private String modelUsed;
     private String timestamp;
+    private UUID conversationId;
 
     public ChatResponse() {
         this.timestamp = Instant.now().toString();
@@ -60,5 +62,13 @@ public class ChatResponse {
 
     public void setTimestamp(String timestamp) {
         this.timestamp = timestamp;
+    }
+
+    public UUID getConversationId() {
+        return conversationId;
+    }
+
+    public void setConversationId(UUID conversationId) {
+        this.conversationId = conversationId;
     }
 }

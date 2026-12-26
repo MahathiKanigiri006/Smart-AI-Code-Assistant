@@ -124,7 +124,7 @@ export default function LandingPage() {
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Instant Static & AI Diagnosis
+                  Illustrative Sample Analysis
                 </span>
                 <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-mono text-emerald-400 border border-emerald-500/20">
                   Ready to run
@@ -133,7 +133,7 @@ export default function LandingPage() {
 
               <div className="rounded-lg bg-slate-900/80 p-3 border border-slate-800 text-xs">
                 <div className="text-slate-200 font-semibold mb-1">
-                  Primary Issue Detected:
+                  Sample finding:
                 </div>
                 <p className="text-slate-400 text-xs leading-relaxed">
                   {sample.analyses.debug.issues[0]?.title || sample.analyses.explain.summary}
@@ -263,7 +263,7 @@ export default function LandingPage() {
             <div className="text-indigo-400 text-xs font-bold uppercase tracking-wider mb-2">Step 01</div>
             <h4 className="text-base font-semibold text-white mb-2">React Client</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Client workspace captures source code, programming language, and analysis task. Includes local history persistence and instant demo fallback.
+              Client workspace captures source code, programming language, and analysis task.               Includes a private server-backed workspace and account-specific saved history.
             </p>
           </div>
 
@@ -279,7 +279,7 @@ export default function LandingPage() {
             <div className="text-indigo-400 text-xs font-bold uppercase tracking-wider mb-2">Step 03</div>
             <h4 className="text-base font-semibold text-white mb-2">Configurable AI Adapter</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Securely invokes Gemini API using server-side credentials. When credentials are unconfigured, switches cleanly to the deterministic demo engine.
+              Securely invokes the selected AI provider using server-side credentials. When credentials are unconfigured, requests return an explicit availability error.
             </p>
           </div>
         </div>
@@ -294,7 +294,7 @@ export default function LandingPage() {
             <span>• College Project 2026</span>
           </div>
           <div>
-            Built with React, Vite, Tailwind CSS, Java Spring Boot & Google Gemini AI API.
+            Built with React, Vite, Tailwind CSS, Java Spring Boot, PostgreSQL & Groq/Gemini APIs.
           </div>
         </div>
       </footer>

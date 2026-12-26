@@ -20,7 +20,7 @@ public class HealthController {
     @GetMapping("/health")
     public ResponseEntity<HealthResponse> checkHealth() {
         boolean configured = aiRouter.isAiConfigured();
-        String mode = configured ? "Live AI" : "Demo Mode";
+        String mode = aiRouter.isDemoMode() ? "Demo Mode" : configured ? "Live AI" : "AI Unavailable";
         HealthResponse response = new HealthResponse(
                 "UP",
                 configured,

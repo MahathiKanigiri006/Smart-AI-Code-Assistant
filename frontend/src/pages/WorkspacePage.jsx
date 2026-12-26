@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { 
   BookOpen, 
   Bug, 
@@ -18,18 +19,73 @@ import {
   debugCode, 
   improveCode, 
   generateTests, 
-  analyzeComplexity 
+  analyzeComplexity,
+  getPreferences,
+  getWorkspace,
+  updateWorkspace
 } from '../services/api';
 
 export default function WorkspacePage() {
+  const location = useLocation();
   const [language, setLanguage] = useState('java');
   const [code, setCode] = useState(SAMPLES.java.code);
   const [currentAction, setCurrentAction] = useState('explain');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
-  const [modelUsed, setModelUsed] = useState('Demo Mode');
-  const [isDemo, setIsDemo] = useState(true);
+  const [modelUsed, setModelUsed] = useState('Not run yet');
+  const [isDemo, setIsDemo] = useState(false);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [workspaceDirty, setWorkspaceDirty] = useState(false);
+  const [workspaceStatus, setWorkspaceStatus] = useState('');
+  const [workspaceError, setWorkspaceError] = useState('');
+
+  useEffect(() => {
+    const openedCode = location.state;
+    if (openedCode?.sourceCode !== undefined) {
+      setCode(openedCode.sourceCode);
+      setLanguage(openedCode.language || 'java');
+      setWorkspaceReady(true);
+      return;
+    }
+    Promise.all([getWorkspace(), getPreferences()])
+      .then(([workspace, preferences]) => {
+        setCode(workspace.sourceCode || '');
+        setLanguage(workspace.sourceCode
+          ? workspace.language || 'java'
+          : preferences.defaultLanguage || workspace.language || 'java');
+      })
+      .catch((requestError) => setWorkspaceError(requestError.message || 'Unable to load your workspace.'))
+      .finally(() => setWorkspaceReady(true));
+  }, [location.state]);
+
+  useEffect(() => {
+    if (!workspaceReady || !workspaceDirty) return undefined;
+    setWorkspaceStatus('Saving…');
+    const timer = setTimeout(() => {
+      updateWorkspace({ title: 'My Workspace', language, sourceCode: code })
+        .then(() => {
+          setWorkspaceStatus('Saved');
+          setWorkspaceError('');
+          setWorkspaceDirty(false);
+        })
+        .catch((requestError) => {
+          setWorkspaceStatus('Not saved');
+          setWorkspaceError(requestError.message || 'Unable to save your workspace.');
+        });
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [code, language, workspaceDirty, workspaceReady]);
+
+  const handleCodeChange = (value) => {
+    setCode(value);
+    setWorkspaceDirty(true);
+  };
+
+  const handleLanguageChange = (value) => {
+    setLanguage(value);
+    setWorkspaceDirty(true);
+  };
 
   // Trigger analysis for any action
   const handleRunAnalysis = async (actionType) => {
@@ -66,8 +122,8 @@ export default function WorkspacePage() {
 
       if (res && res.data) {
         setResult(res.data);
-        setIsDemo(res.isDemo ?? true);
-        setModelUsed(res.modelUsed || 'Demo Mode');
+        setIsDemo(res.isDemo ?? false);
+        setModelUsed(res.modelUsed || 'AI provider');
       } else {
         setError('Analysis returned an empty response. Please retry.');
       }
@@ -81,6 +137,7 @@ export default function WorkspacePage() {
   const handleApplyCode = (newCode) => {
     if (newCode) {
       setCode(newCode);
+      setWorkspaceDirty(true);
     }
   };
 
@@ -99,6 +156,8 @@ export default function WorkspacePage() {
           <p className="mt-1 text-xs text-slate-400">
             Select a language, paste your code or load a sample, and choose an AI analysis tool.
           </p>
+          {workspaceStatus && <p className="mt-2 text-[11px] text-slate-400">Workspace: {workspaceStatus}</p>}
+          {workspaceError && <p role="alert" className="mt-2 text-xs text-rose-300">{workspaceError}</p>}
         </div>
 
         {/* Safety Badge */}
@@ -190,9 +249,9 @@ export default function WorkspacePage() {
         <div className="space-y-3">
           <CodeEditor
             code={code}
-            setCode={setCode}
+            setCode={handleCodeChange}
             language={language}
-            setLanguage={setLanguage}
+            setLanguage={handleLanguageChange}
             title="Interactive Editor"
             minHeight="480px"
           />

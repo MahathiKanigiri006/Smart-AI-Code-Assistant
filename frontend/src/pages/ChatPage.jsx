@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useCallback, useState, useRef, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { 
   Send, 
   Trash2, 
@@ -12,7 +13,13 @@ import {
   RefreshCw,
   Lightbulb
 } from 'lucide-react';
-import { sendChatMessage } from '../services/api';
+import {
+  createConversation,
+  deleteConversation,
+  getConversation,
+  getConversations,
+  sendChatMessage
+} from '../services/api';
 
 const STARTER_QUESTIONS = [
   "How do I prevent memory leaks when using static collections in Java?",
@@ -22,20 +29,50 @@ const STARTER_QUESTIONS = [
 ];
 
 export default function ChatPage() {
-  const [messages, setMessages] = useState([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content: `Hello! I am your **Smart AI Code Assistant**.\n\nI can help you understand algorithms, debug tricky compiler errors, explain concurrency patterns, or suggest test suites.\n\nTry clicking one of the suggested questions below, or ask your own question!`,
-      timestamp: new Date().toISOString(),
-      model: 'Smart AI Assistant'
-    }
-  ]);
+  const location = useLocation();
+  const requestedConversationId = location.state?.conversationId;
+  const [messages, setMessages] = useState([]);
+  const [conversations, setConversations] = useState([]);
+  const [conversationId, setConversationId] = useState('');
+  const [conversationSearch, setConversationSearch] = useState('');
+  const [error, setError] = useState('');
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+
+  const loadConversation = useCallback(async (id) => {
+    const conversation = await getConversation(id);
+    setConversationId(conversation.id);
+    setMessages(conversation.messages.map((message) => ({
+      id: message.id,
+      role: message.role,
+      content: message.content,
+      timestamp: message.createdAt,
+      model: message.modelUsed
+    })));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getConversations()
+      .then(async (items) => {
+        if (!active) return;
+        setConversations(items);
+        if (requestedConversationId && items.some((item) => item.id === requestedConversationId)) {
+          await loadConversation(requestedConversationId);
+        } else if (items.length) {
+          await loadConversation(items[0].id);
+        }
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message || 'Unable to load your conversations.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadConversation, requestedConversationId]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -50,7 +87,7 @@ export default function ChatPage() {
     if (!text || loading) return;
 
     const userMessage = {
-      id: 'usr_' + Date.now(),
+      id: crypto.randomUUID(),
       role: 'user',
       content: text,
       timestamp: new Date().toISOString()
@@ -59,26 +96,39 @@ export default function ChatPage() {
     setMessages(prev => [...prev, userMessage]);
     setInput('');
     setLoading(true);
+    setError('');
+    let activeConversationId = conversationId;
 
     try {
-      const response = await sendChatMessage(text, messages, 'java');
+      if (!activeConversationId) {
+        const conversation = await createConversation(text.slice(0, 200));
+        activeConversationId = conversation.id;
+        setConversationId(activeConversationId);
+        setConversations((items) => [conversation, ...items]);
+      }
+      const response = await sendChatMessage(text, activeConversationId, 'java');
+      if (response.conversationId && response.conversationId !== activeConversationId) {
+        activeConversationId = response.conversationId;
+        setConversationId(activeConversationId);
+      }
       const botMessage = {
-        id: 'bot_' + Date.now(),
+        id: crypto.randomUUID(),
         role: 'assistant',
         content: response.reply,
         timestamp: new Date().toISOString(),
-        model: response.modelUsed || (response.isDemo ? 'Demo Mode Engine' : 'Google Gemini')
+        model: response.modelUsed
       };
       setMessages(prev => [...prev, botMessage]);
+      setConversations(await getConversations());
     } catch (err) {
-      const errorMessage = {
-        id: 'err_' + Date.now(),
-        role: 'assistant',
-        content: `Error: Unable to connect to the assistant backend. Running in demo mode.`,
-        timestamp: new Date().toISOString(),
-        model: 'System'
-      };
-      setMessages(prev => [...prev, errorMessage]);
+      setError(err.message || 'Unable to get an assistant response.');
+      if (activeConversationId) {
+        try {
+          await loadConversation(activeConversationId);
+        } catch (loadError) {
+          setError(`${err.message || 'Request failed.'} Conversation refresh failed: ${loadError.message}`);
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -91,16 +141,36 @@ export default function ChatPage() {
     }
   };
 
-  const handleClear = () => {
-    setMessages([
-      {
-        id: 'welcome_reset',
-        role: 'assistant',
-        content: "Conversation history cleared. How can I assist you with your code today?",
-        timestamp: new Date().toISOString(),
-        model: 'Smart AI Assistant'
-      }
-    ]);
+  const handleNewConversation = () => {
+    setConversationId('');
+    setMessages([]);
+    setError('');
+  };
+
+  const handleSelectConversation = async (id) => {
+    setError('');
+    try {
+      await loadConversation(id);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to load this conversation.');
+    }
+  };
+
+  const handleDeleteConversation = async () => {
+    if (!conversationId) {
+      handleNewConversation();
+      return;
+    }
+    try {
+      await deleteConversation(conversationId);
+      const remaining = conversations.filter((item) => item.id !== conversationId);
+      setConversations(remaining);
+      setConversationId('');
+      setMessages([]);
+      if (remaining.length) await loadConversation(remaining[0].id);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to delete this conversation.');
+    }
   };
 
   const handleCopy = (content, id) => {
@@ -113,7 +183,7 @@ export default function ChatPage() {
     <div className="flex flex-col h-[calc(100vh-7rem)] max-w-5xl mx-auto rounded-2xl border border-slate-800 bg-[#0d1322] shadow-2xl overflow-hidden">
       
       {/* Chat Header */}
-      <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/80 px-5 py-3.5">
+      <div className="flex flex-col gap-3 border-b border-slate-800 bg-slate-900/80 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white shadow-md">
             <Bot className="h-5 w-5" />
@@ -131,19 +201,50 @@ export default function ChatPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleClear}
-          className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-300 hover:text-rose-400 hover:bg-rose-950/20 transition-colors"
-          title="Clear conversation"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Clear Chat</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <input
+            type="search"
+            value={conversationSearch}
+            onChange={(event) => setConversationSearch(event.target.value)}
+            placeholder="Search chats"
+            aria-label="Search conversations"
+            className="w-28 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs text-slate-200 placeholder-slate-500 sm:w-36"
+          />
+          <select
+            value={conversationId}
+            onChange={(event) => handleSelectConversation(event.target.value)}
+            className="max-w-40 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs text-slate-200"
+            aria-label="Choose a conversation"
+          >
+            {!conversationId && <option value="">New conversation</option>}
+            {conversations
+              .filter((conversation) => conversation.id === conversationId
+                || conversation.title.toLowerCase().includes(conversationSearch.trim().toLowerCase()))
+              .map((conversation) => (
+              <option key={conversation.id} value={conversation.id}>{conversation.title}</option>
+              ))}
+          </select>
+          <button
+            type="button"
+            onClick={handleNewConversation}
+            className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-300 hover:text-white"
+          >
+            New
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteConversation}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-300 hover:text-rose-400"
+            title="Delete conversation"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Messages Stream */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        {error && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-950/30 p-3 text-xs text-rose-200">{error}</p>}
         {messages.map((msg) => {
           const isUser = msg.role === 'user';
           return (
@@ -224,7 +325,7 @@ export default function ChatPage() {
       </div>
 
       {/* Starter Prompts Bar (when only welcome message) */}
-      {messages.length <= 2 && (
+      {messages.length === 0 && (
         <div className="px-4 py-2 bg-slate-900/60 border-t border-slate-800/80">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 mb-2">
             <Lightbulb className="h-3.5 w-3.5 text-amber-400" />

@@ -11,8 +11,8 @@ export default function TestsPage() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
-  const [modelUsed, setModelUsed] = useState('Demo Mode');
-  const [isDemo, setIsDemo] = useState(true);
+  const [modelUsed, setModelUsed] = useState('Not run yet');
+  const [isDemo, setIsDemo] = useState(false);
 
   const handleGenerateTests = async () => {
     if (!code || !code.trim()) {
@@ -25,8 +25,8 @@ export default function TestsPage() {
       const res = await generateTests(language, code);
       if (res && res.data) {
         setResult(res.data);
-        setIsDemo(res.isDemo ?? true);
-        setModelUsed(res.modelUsed || 'Demo Mode');
+        setIsDemo(res.isDemo ?? false);
+        setModelUsed(res.modelUsed || 'AI provider');
       }
     } catch (err) {
       setError(err.message || 'Failed to generate tests.');

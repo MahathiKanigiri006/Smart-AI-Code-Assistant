@@ -5,10 +5,12 @@ import com.smartai.codeassistant.dto.AnalysisResponse;
 import com.smartai.codeassistant.dto.ChatRequest;
 import com.smartai.codeassistant.dto.ChatResponse;
 import org.springframework.stereotype.Service;
+import org.springframework.context.annotation.Profile;
 
 import java.util.*;
 
 @Service("demoAiService")
+@Profile("test")
 public class DeterministicDemoAiService implements AiProviderService {
 
     @Override
