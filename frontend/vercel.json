@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://smart-ai-code-assistant-backend.onrender.com/api/:path*"
+    }
+  ]
+}
