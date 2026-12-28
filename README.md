@@ -466,3 +466,27 @@ To include screenshots in this repository for GitHub and portfolio presentation:
 ## 20. License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+
+## 🚀 Live Demo
+
+Try the deployed application:
+
+🌐 **Live Application:** [Smart AI Code Assistant](https://smart-ai-code-assistant.vercel.app)
+
+💻 **GitHub Repository:** [View Source Code](https://github.com/MahathiKanigiri006/Smart-AI-Code-Assistant)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
