@@ -72,7 +72,7 @@ class AuthIntegrationTest extends PostgresIntegrationTestSupport {
         Cookie cookie = login.getResponse().getCookie("SMART_AI_ACCESS");
         assertNotNull(cookie);
         assertTrue(login.getResponse().getHeader("Set-Cookie").contains("HttpOnly"));
-        assertTrue(login.getResponse().getHeader("Set-Cookie").contains("SameSite=Strict"));
+        assertTrue(login.getResponse().getHeader("Set-Cookie").contains("SameSite=None"));
         assertEquals(response.path("id").asText(), user.getId().toString());
 
         mockMvc.perform(get("/api/me").cookie(cookie))
