@@ -62,7 +62,7 @@ public class AuthController {
         ResponseCookie csrfCookie = ResponseCookie.from("XSRF-TOKEN", csrfToken.getToken())
                 .httpOnly(false)
                 .secure(secureCookie)
-                .sameSite("Strict")
+                .sameSite("None")
                 .path("/")
                 .build();
         response.addHeader("Set-Cookie", csrfCookie.toString());
@@ -142,7 +142,7 @@ public class AuthController {
         response.addHeader("Set-Cookie", ResponseCookie.from(SecurityConfiguration.ACCESS_COOKIE, token.value())
                 .httpOnly(true)
                 .secure(secureCookie)
-                .sameSite("Strict")
+                .sameSite("None")
                 .path("/api")
                 .maxAge(Duration.ofSeconds(accessTokenSeconds))
                 .build()
@@ -153,7 +153,7 @@ public class AuthController {
         response.addHeader("Set-Cookie", ResponseCookie.from(SecurityConfiguration.ACCESS_COOKIE, "")
                 .httpOnly(true)
                 .secure(secureCookie)
-                .sameSite("Strict")
+                .sameSite("None")
                 .path("/api")
                 .maxAge(Duration.ZERO)
                 .build()

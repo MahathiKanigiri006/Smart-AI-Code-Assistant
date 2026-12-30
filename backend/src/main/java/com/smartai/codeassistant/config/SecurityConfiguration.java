@@ -35,7 +35,7 @@ public class SecurityConfiguration {
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfRepository.setCookiePath("/");
         csrfRepository.setCookieCustomizer(cookie -> cookie
-                .sameSite("Strict")
+                .sameSite("None")
                 .secure(cookieSecure));
         CsrfTokenRequestAttributeHandler csrfHandler = new CsrfTokenRequestAttributeHandler();
 
